@@ -1,7 +1,7 @@
 # music-tag-filler 작업 규칙
 
-실제로 있었던 문제와 원인: [docs/LESSONS.md](docs/LESSONS.md).
-**문제가 생기면 고친 뒤 반드시 docs/LESSONS.md에 증상·원인·해결·재발 방지를 추가한다.**
+실제로 있었던 문제와 원인: [docs/개발/LESSONS.md](docs/개발/LESSONS.md).
+**문제가 생기면 고친 뒤 반드시 docs/개발/LESSONS.md에 증상·원인·해결·재발 방지를 추가한다.**
 
 ## 사용자 파일 안전
 

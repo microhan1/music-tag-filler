@@ -5,7 +5,7 @@ description: 음악 정보 채우기(music-tag-filler) 새 버전을 GitHub 에 
 
 # 음악 정보 채우기 릴리스
 
-2026-11-17 까지 릴리스 20번(v0.1.0~v0.2.10)을 손으로 하며 생긴 순서와 함정을 모은 것. 저장소 `CLAUDE.md` 「릴리스 점검」과 `docs/LESSONS.md`(D3·D9·D12·D13)가 근거다. 시리즈 공통 규칙(4개 언어 README·PyInstaller 단일 exe)은 전역 스킬 `chaekgalpi-tool`.
+2026-11-17 까지 릴리스 20번(v0.1.0~v0.2.10)을 손으로 하며 생긴 순서와 함정을 모은 것. 저장소 `CLAUDE.md` 「릴리스 점검」과 `docs/개발/LESSONS.md`(D3·D9·D12·D13)가 근거다. 시리즈 공통 규칙(4개 언어 README·PyInstaller 단일 exe)은 전역 스킬 `chaekgalpi-tool`.
 
 ## 시작 전에
 
