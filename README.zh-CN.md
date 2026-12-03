@@ -8,7 +8,7 @@
 
 把缺少标题、歌手、专辑或封面的 mp3 / flac / m4a / ogg 拖进来：上半部分显示文件里已有的信息，下半部分显示从 iTunes、MusicBrainz、AcoustID 找到的候选，选中后写入文件。无服务器（仅检查新版本例外，可关闭），无需安装，按下保存之前不会改动文件。
 
-![上下两部分的窗口](docs/screenshot.png)
+![上下两部分的窗口](assets/screenshot.png)
 
 ## 下载
 
@@ -115,7 +115,7 @@ exe 也接受相同的参数（`music-tag-filler.exe song.mp3 --auto`）。但�
 
 有新版本时，窗口底部会出现一行提示。按 **更新** 会打开 Chaekgalpi 的工具页面；按 **以后** 会隐藏提示，该版本不再提醒（有更新的版本时会再次提醒）。不会自动下载或替换。
 
-![新版本提示](docs/update_notice.png)
+![新版本提示](assets/update_notice.png)
 
 *图：提示行的界面。截图时使用了伪造的服务器响应（新版本 0.3.0）。*
 
@@ -152,7 +152,7 @@ iTunes 韩国商店不销售音乐，搜索结果总是为空，因此所选国�
 
 遇到问题、用着不顺手或想要新功能，可以点窗口顶部的 **发送反馈**，或在 [chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) 提交，无需登录。按钮只是在浏览器中打开那个页面，程序本身不发送任何内容。[GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) 也照常受理。
 
-![顶部一行中的“发送反馈”按钮](docs/feedback_button.png)
+![顶部一行中的“发送反馈”按钮](assets/feedback_button.png)
 
 *图：窗口顶部一行（韩语界面）。「새 버전 확인」（检查新版本）右边就是 **发送反馈** 按钮。*
 

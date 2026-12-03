@@ -8,7 +8,7 @@
 
 Drop mp3 / flac / m4a / ogg files with missing title, artist, album or cover art. The top half shows what the file contains, the bottom half shows candidates from iTunes, MusicBrainz and AcoustID, and the one you pick is written into the file. No server (except the update check, which can be turned off), no install, nothing is touched before you press Save.
 
-![Two-part window](docs/screenshot.png)
+![Two-part window](assets/screenshot.png)
 
 ## Download
 
@@ -115,7 +115,7 @@ To see whether a newer version exists, the app sends only the tool name (`musict
 
 When a newer version exists, a one-line notice appears at the bottom of the window. **Update** opens the tool's page on the Chaekgalpi site; **Later** hides it and that version is not mentioned again (a newer one is). Nothing is downloaded or replaced automatically.
 
-![Update notice](docs/update_notice.png)
+![Update notice](assets/update_notice.png)
 
 *Picture: the notice line, shown with a fake server answer (version 0.3.0) for this screenshot.*
 
@@ -152,7 +152,7 @@ The Korean iTunes storefront sells no music and returns nothing, so when the cho
 
 Tell us what's broken, awkward or missing with **Send feedback** at the top of the window, or at [chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) — no sign-in needed. The button only opens that page in your browser; the app itself sends nothing. [GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) are welcome as before.
 
-![The Send feedback button in the top row](docs/feedback_button.png)
+![The Send feedback button in the top row](assets/feedback_button.png)
 
 *Picture: the top row of the window (Korean screen). The button right of 「새 버전 확인」 (Check for updates) is **Send feedback**.*
 

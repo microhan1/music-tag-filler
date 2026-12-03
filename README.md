@@ -8,7 +8,7 @@
 
 제목·가수·앨범·표지가 비어 있는 mp3·flac·m4a·ogg를 끌어다 놓으면, 위쪽에 파일에 든 정보를, 아래쪽에 iTunes·MusicBrainz·AcoustID에서 찾은 후보를 보여 주고, 고른 후보를 파일에 써 넣습니다. 서버 없음(새 버전 확인만 예외, 끌 수 있음), 설치 없음, 저장 전에는 파일을 건드리지 않음.
 
-![위·아래 두 파트 화면](docs/screenshot.png)
+![위·아래 두 파트 화면](assets/screenshot.png)
 
 ## 다운로드
 
@@ -115,7 +115,7 @@ exe도 같은 인자를 받습니다(`music-tag-filler.exe song.mp3 --auto`). �
 
 새 버전이 있으면 창 아래에 한 줄 알림이 나옵니다. **업데이트**를 누르면 책갈피 툴 페이지가 열리고, **다음에**를 누르면 그 버전은 다시 알리지 않습니다(더 새 버전이 나오면 다시 알림). 자동으로 내려받거나 바꾸지 않습니다.
 
-![새 버전 알림 줄](docs/update_notice.png)
+![새 버전 알림 줄](assets/update_notice.png)
 
 *그림: 알림 줄 화면. 서버 응답을 가짜(새 버전 0.3.0)로 넣어 띄운 시험 화면입니다.*
 
@@ -152,7 +152,7 @@ iTunes 한국 스토어에는 음원 판매가 없어 검색 결과가 비므로
 
 안 되는 것·불편한 것·바라는 기능은 프로그램 위쪽의 **의견 보내기**를 누르거나 [chaekgalpi.co.kr/tools/musictag#feedback](https://chaekgalpi.co.kr/tools/musictag#feedback)에서 로그인 없이 보낼 수 있습니다. 버튼은 그 페이지를 브라우저로 열기만 하고, 프로그램이 직접 보내는 것은 없습니다. [GitHub Issues](https://github.com/microhan1/music-tag-filler/issues)도 그대로 받습니다.
 
-![위쪽 줄의 의견 보내기 버튼](docs/feedback_button.png)
+![위쪽 줄의 의견 보내기 버튼](assets/feedback_button.png)
 
 *그림: 창 위쪽 줄. 「새 버전 확인」 오른쪽이 **의견 보내기** 버튼입니다.*
 

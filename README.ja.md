@@ -8,7 +8,7 @@
 
 タイトル・アーティスト・アルバム・ジャケットが空の mp3 / flac / m4a / ogg をドロップすると、上段にファイル内の情報、下段に iTunes・MusicBrainz・AcoustID で見つかった候補を表示し、選んだ候補をファイルに書き込みます。サーバーなし（新しいバージョンの確認だけは例外、オフにできます）、インストールなし、保存を押すまでファイルには触れません。
 
-![上下二段の画面](docs/screenshot.png)
+![上下二段の画面](assets/screenshot.png)
 
 ## ダウンロード
 
@@ -115,7 +115,7 @@ exe も同じ引数を受け付けます（`music-tag-filler.exe song.mp3 --auto
 
 新しいバージョンがあると、ウィンドウ下部に 1 行の通知が出ます。**更新** を押すと Chaekgalpi のツールページが開き、**後で** を押すとそのバージョンは再び通知しません（さらに新しいバージョンが出れば通知します）。自動でダウンロードや置き換えはしません。
 
-![新しいバージョンの通知](docs/update_notice.png)
+![新しいバージョンの通知](assets/update_notice.png)
 
 *図: 通知行の画面。サーバーの応答を偽の値（新バージョン 0.3.0）にして表示した試験画面です。*
 
@@ -152,7 +152,7 @@ iTunes 韓国ストアは音楽を販売していないため結果が常に空�
 
 不具合・使いにくい点・欲しい機能は、ウィンドウ上部の **ご意見を送る** を押すか、[chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) からログインなしで送れます。ボタンはそのページをブラウザで開くだけで、プログラム自身は何も送信しません。[GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) もこれまでどおり受け付けています。
 
-![上部の行にある「ご意見を送る」ボタン](docs/feedback_button.png)
+![上部の行にある「ご意見を送る」ボタン](assets/feedback_button.png)
 
 *図：ウィンドウ上部の行（韓国語画面）。「새 버전 확인」（新しいバージョンを確認）の右が **ご意見を送る** ボタンです。*
 
