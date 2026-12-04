@@ -148,13 +148,13 @@ iTunes 韓国ストアは音楽を販売していないため結果が常に空�
 - iTunes 検索を併用し、K-POP・J-POP・中華圏の音楽とジャケットに強いです。
 - Windows の表示言語に合わせて韓国語・英語・中国語・日本語のいずれかで開き（その他の言語は英語）、画面からすぐ切り替えられます。
 
-## ご意見を送る
+## ご意見・ご提案を送る
 
-不具合・使いにくい点・欲しい機能は、ウィンドウ上部の **ご意見を送る** を押すか、[chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) からログインなしで送れます。ボタンはそのページをブラウザで開くだけで、プログラム自身は何も送信しません。[GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) もこれまでどおり受け付けています。
+使ってみたご感想や、不具合・使いにくい点・欲しい機能は、ウィンドウ上部の **ご意見・ご提案を送る** を押すか、[chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) からログインなしで送れます。ボタンはそのページをブラウザで開くだけで、プログラム自身は何も送信しません。[GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) もこれまでどおり受け付けています。保存がうまくいった3回目からは、状態表示の下に同じページを開く1行が出ます。**今後表示しない** を押すと、もう出ません。
 
-![上部の行にある「ご意見を送る」ボタン](assets/feedback_button.png)
+![上部の行にある「ご意見・ご提案を送る」ボタン](assets/feedback_button.png)
 
-*図：ウィンドウ上部の行（韓国語画面）。「새 버전 확인」（新しいバージョンを確認）の右が **ご意見を送る** ボタンです。*
+*図：ウィンドウ上部の行（韓国語画面）。「새 버전 확인」（新しいバージョンを確認）の右が **ご意見・ご提案を送る** ボタンです。*
 
 ## ライセンス
 

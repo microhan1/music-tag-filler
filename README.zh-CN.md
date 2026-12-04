@@ -148,13 +148,13 @@ iTunes 韩国商店不销售音乐，搜索结果总是为空，因此所选国�
 - 同时使用 iTunes 搜索，对韩语、日语、华语音乐和封面更有效。
 - 按 Windows 显示语言以韩语、英语、中文或日语打开（其他语言为英语），可随时切换。
 
-## 发送反馈
+## 发送意见和建议
 
-遇到问题、用着不顺手或想要新功能，可以点窗口顶部的 **发送反馈**，或在 [chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) 提交，无需登录。按钮只是在浏览器中打开那个页面，程序本身不发送任何内容。[GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) 也照常受理。
+使用感受、遇到的问题、用着不顺手的地方或想要的新功能，可以点窗口顶部的 **发送意见和建议**，或在 [chaekgalpi.co.kr/en/tools/musictag#feedback](https://chaekgalpi.co.kr/en/tools/musictag#feedback) 提交，无需登录。按钮只是在浏览器中打开那个页面，程序本身不发送任何内容。[GitHub Issues](https://github.com/microhan1/music-tag-filler/issues) 也照常受理。从第三次成功保存起，状态栏下方会出现一行，可打开同一页面；点 **不再显示** 后不会再出现。
 
-![顶部一行中的“发送反馈”按钮](assets/feedback_button.png)
+![顶部一行中的“发送意见和建议”按钮](assets/feedback_button.png)
 
-*图：窗口顶部一行（韩语界面）。「새 버전 확인」（检查新版本）右边就是 **发送反馈** 按钮。*
+*图：窗口顶部一行（韩语界面）。「새 버전 확인」（检查新版本）右边就是 **发送意见和建议** 按钮。*
 
 ## 许可证
 
