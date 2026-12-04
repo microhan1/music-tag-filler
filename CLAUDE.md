@@ -32,7 +32,7 @@
 4. PowerShell에서 `build.bat`을 절대 경로로 실행. `acoustid_key.txt`가 있어야 키가 묶인다(키 값은 출력 금지)
 5. `python -m PyInstaller.utils.cliutils.archive_viewer --list dist/music-tag-filler.exe`로 `acoustid_key.txt`·`third_party\fpcalc.exe`·아이콘 확인
 6. exe를 띄워 창 제목 확인(띄운 프로세스만 닫기) → 태그 → `gh release create --notes-file docs/releases/vX.Y.Z.md` → 올린 파일을 다시 받아 SHA-256 비교
-   - 릴리스 노트는 `docs/releases/vX.Y.Z.md`에 쓰고 커밋한다(`build/`는 git에 안 올라가므로 거기 두지 않는다). 빌드가 끝나면 `build/`의 중간 산출물은 지우고 `dist-settings.backup.json`만 남긴다
+   - 릴리스 노트는 `docs/releases/vX.Y.Z.md`에 로컬 파일로 쓰고 커밋하지 않는다(`docs/`는 2026-12-03부터 git 밖, 전역 §18). `build/`는 빌드 때 지워지므로 거기 두지 않는다. 빌드가 끝나면 `build/`의 중간 산출물은 지우고 `dist-settings.backup.json`만 남긴다
 7. 프로그램이 안 바뀐 릴리스면 노트에 그렇다고 적는다
 
 ## 허브 보고 (사장님 상시 지시, 2026-10-22)

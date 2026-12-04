@@ -32,7 +32,7 @@ description: 음악 정보 채우기(music-tag-filler) 새 버전을 GitHub 에 
    - 주소는 괄호·조사·전각 문장부호에 붙이지 않는다(전역 §11). AI 투 상투어 피하기(전역 §13).
 6. **올리기**: `gh release create vX.Y.Z build\release-dist\music-tag-filler.exe --target <2의 전체 SHA> --title "vX.Y.Z <짧은 제목>" --notes-file docs/releases/vX.Y.Z.md`
    - 새 빈 폴더(스크래치패드)로 `gh release download vX.Y.Z -p music-tag-filler.exe` → SHA-256 이 빌드한 파일·`gh release view --json assets` 의 digest 와 같은지. `gh release list` 에서 Latest 인지.
-7. **노트 커밋**: `vX.Y.Z 릴리스 노트(4개 언어)` 커밋·푸시.
+7. **노트 보관**: 노트는 `docs/releases/vX.Y.Z.md` 로컬 파일로만 둔다. 커밋하지 않는다(`docs/` 는 git 밖, 전역 §18). 공개본은 GitHub 릴리스 본문이다.
 8. **dist 교체**(사장님 지시 2026-11-17 「dist 폴더 최신 버젼 유지」):
    - `Get-Process music-tag-filler` 가 있으면(한 파일 exe 라 프로세스 2개) 끄지 말고 "창을 닫아 주시면 넣겠습니다" 라고 묻는다.
    - 옛 `dist\music-tag-filler.exe` 를 스크래치패드에 백업 → 6에서 **다시 받은 파일**을 `dist\` 에 복사 → SHA-256 이 릴리스와 같은지. `dist\settings.json` 은 그대로.
@@ -51,7 +51,8 @@ description: 음악 정보 채우기(music-tag-filler) 새 버전을 GitHub 에 
 | 창에 버전 표시가 없어 띄워서는 버전을 모른다 | — | 4(묶인 net 모듈의 상수를 읽음) |
 | 창이 안 잡힌다 | 한 파일 exe 는 창이 자식 프로세스에 있다 | 4(부모·자식 모두에서 창 찾기) |
 | `gh release create --target` 이 짧은 SHA 를 거부 | — | 2·6(전체 SHA) |
-| 노트를 `build\` 에 썼다가 잃을 뻔 | `build/` 는 git 밖 | 5(`docs/releases/`) |
+| 노트를 `build\` 에 썼다가 잃을 뻔 | `build/` 는 빌드 때 지워진다 | 5(`docs/releases/`) |
+| v0.2.12 때 「노트 커밋」 단계를 할 수 없었다(12-04) | `docs/` 를 git 에서 뺐다(`40b988b`) | 7(로컬 보관) |
 | 노트에 "창이 0.8초 빨라짐" 을 적을 뻔(재현 안 됨, D13) | 3회 평균이 PC 부하에 흔들림 | 5 |
 
 ## 하지 않는 것
