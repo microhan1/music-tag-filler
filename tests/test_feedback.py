@@ -18,7 +18,8 @@ import update_check as uc
 
 KO = "https://chaekgalpi.co.kr/tools/musictag?utm_source=app&utm_medium=feedback&v=0.2.4#feedback"
 EN = "https://chaekgalpi.co.kr/en/tools/musictag?utm_source=app&utm_medium=feedback&v=0.2.4#feedback"
-LABELS = {"ko": "의견 보내기", "en": "Send feedback", "ja": "ご意見を送る", "zh-CN": "发送反馈"}
+LABELS = {"ko": "의견·제안 보내기", "en": "Feedback & suggestions", "ja": "ご意見・ご提案を送る",
+          "zh-CN": "发送意见和建议"}  # renamed 2026-12-04 with the tools page
 
 
 def v_of(url: str) -> list[str]:
@@ -212,7 +213,7 @@ def test_failure_shows_the_address_and_keeps_going(app, browser, result):
     assert browser.calls == [KO]
     win = app._feedback_win
     assert win.winfo_exists()
-    assert win.title() == "의견 보내기"
+    assert win.title() == "의견·제안 보내기"
     entries = [w for w in all_children(win) if w.winfo_class() == "Entry"]
     assert len(entries) == 1 and entries[0].get() == KO
     assert str(entries[0].cget("state")) == "readonly"
@@ -227,7 +228,7 @@ def test_failure_address_follows_the_language(app, browser):
     switch_lang(app, "ja")
     app.open_feedback()
     win = app._feedback_win
-    assert win.title() == "ご意見を送る"
+    assert win.title() == "ご意見・ご提案を送る"
     assert [w.get() for w in all_children(win) if w.winfo_class() == "Entry"] == [EN]
 
 
@@ -303,9 +304,11 @@ def test_drop_hint_shortens_in_a_narrow_window_and_comes_back(app, code):
     root.deiconify()
     try:
         root.update()
-        short = app.lbl_drop.cget("text")
+        # with no room at all (English at this width, below the window's smallest size) grid
+        # leaves the hint out: an unmapped label shows nothing, whatever text it still holds
+        short = app.lbl_drop.cget("text") if app.lbl_drop.winfo_ismapped() else ""
         assert short != full
-        if short:  # with no room at all (English at this width) the hint is simply left out
+        if short:
             assert short.endswith("…") and full.startswith(short[:-1].rstrip())
         assert app.font_body.measure(short) <= app.lbl_drop.winfo_width()
         root.geometry(f"{app.px(1600)}x{app.px(820)}+-5000+-5000")
@@ -314,6 +317,24 @@ def test_drop_hint_shortens_in_a_narrow_window_and_comes_back(app, code):
     finally:
         root.withdraw()
         root.minsize(app.px(960), app.px(700))
+
+
+@pytest.mark.parametrize("code", i18n.LANGS)
+def test_longer_button_name_fits_the_smallest_window(app, code):
+    """「의견·제안 보내기」 (2026-12-04) is longer than the old name: at the window's smallest
+    size the whole button stays inside the header and the hint keeps some text."""
+    switch_lang(app, code)
+    root = app.root
+    root.geometry(f"{app.px(960)}x{app.px(700)}+-5000+-5000")
+    root.deiconify()
+    try:
+        root.update()
+        head = app.btn_feedback.master
+        assert app.btn_feedback.winfo_x() + app.btn_feedback.winfo_width() <= head.winfo_width()
+        assert app.btn_feedback.winfo_width() >= app.btn_feedback.winfo_reqwidth()
+        assert app.lbl_drop.winfo_ismapped() and app.lbl_drop.cget("text").endswith("…")
+    finally:
+        root.withdraw()
 
 
 # ------------------------------------------------------------ f. nothing else changed

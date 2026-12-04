@@ -814,6 +814,18 @@ class App:
         self.lbl_mem = ttk.Label(bar, anchor="e", style="Small.TLabel")
         self.lbl_mem.grid(row=1, column=6, sticky="e", padx=(p(10), 0), pady=(p(10), 0))
         self.root.after(1000, self._tick_memory)
+        # one line under the status after a good save, from the third on (gridded only then):
+        # a question and two small buttons, no window and no focus taken. It starts at the left
+        # edge: under the status column the Japanese question did not fit the smallest window
+        self.frm_ask = ttk.Frame(bar)
+        self.lbl_ask = self._reg(ttk.Label(self.frm_ask, anchor="w"), "ask_question")
+        self.lbl_ask.pack(side="left")
+        self.btn_ask_send = self._reg(ttk.Button(self.frm_ask, command=self._ask_send, style="Small.TButton"),
+                                      "btn_ask_send")
+        self.btn_ask_send.pack(side="left", padx=(p(10), 0))
+        self.btn_ask_off = self._reg(ttk.Button(self.frm_ask, command=self._ask_off, style="Small.TButton"),
+                                     "btn_ask_off")
+        self.btn_ask_off.pack(side="left", padx=(p(6), 0))
 
         # ---- one-line "new version" notice under the action bar (gridded only when there is one)
         self.frm_update = tk.Frame(root, bg=UPDATE_BG, highlightthickness=1, highlightbackground=UPDATE_BORDER)
@@ -1946,6 +1958,7 @@ class App:
         self._set_status_text(" \u00b7 ".join(lines))
         if self._closing:
             return
+        self._after_save_ask(saved > 0 and not cancelled and not (failed or broken or errored))
         if failed or broken or errored:
             messagebox.showerror(t("dlg_error"), "\n".join(lines), parent=self.root)
         elif not_renamed:
@@ -2081,6 +2094,60 @@ class App:
         self._save_prefs()
         if not self.var_update_check.get():
             self._hide_update_notice()
+
+    # ------------------------------------------------------------ ask once a save went well
+    def _after_save_ask(self, success: bool) -> None:
+        """Count a save that wrote at least one file with nothing failed or cancelled; from the
+        third such save on, show the one-line ask under the status. Any other save result
+        takes the line away (it would sit under an error)."""
+        if not success:
+            self._hide_ask()
+            return
+        if self.prefs.ask_count < prefs_mod.ASK_COUNT_MAX:
+            self.prefs.ask_count += 1
+            self._store_prefs()
+        if self.prefs.ask_off or self.prefs.ask_count < prefs_mod.ASK_FROM:
+            self._hide_ask()
+        else:
+            self._show_ask()
+
+    def _ask_visible(self) -> bool:
+        return bool(self.frm_ask.winfo_manager())
+
+    def _show_ask(self) -> None:
+        if not self._ask_visible():
+            p = self.px
+            self.frm_ask.grid(row=2, column=0, columnspan=7, sticky="w", pady=(p(6), 0))
+
+    def _hide_ask(self) -> None:
+        if self._ask_visible():
+            self.frm_ask.grid_remove()
+
+    def _ask_send(self) -> None:
+        """Opens the tool page's feedback box (utm_medium=ask) and never asks again. Nothing
+        is sent from here; if no browser opens, the address is shown like the header button."""
+        self.prefs.ask_off = True
+        self._store_prefs()
+        self._hide_ask()
+        url = update_check.feedback_url(UPDATE_SLUG, net.APP_VERSION, i18n.current_lang(), medium="ask")
+        try:
+            opened = webbrowser.open(url)
+        except Exception:  # webbrowser.Error, OSError, ...
+            opened = False
+        if not opened:
+            self._show_feedback_address(url)
+
+    def _ask_off(self) -> None:
+        self.prefs.ask_off = True
+        self._store_prefs()
+        self._hide_ask()
+
+    def _store_prefs(self) -> None:
+        """Write self.prefs as it is (the ask fields change outside the option widgets)."""
+        try:
+            prefs_mod.save(self.prefs)
+        except Exception as exc:  # a settings file that cannot be written must not stop the save flow
+            pipeline.log_error("save settings", exc)
 
     # ------------------------------------------------------------ feedback
     def _press_feedback(self, _event=None) -> str:

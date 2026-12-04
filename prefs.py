@@ -11,6 +11,10 @@ import i18n
 from search_itunes import COUNTRIES, COUNTRY_FOR_LANG
 
 
+ASK_FROM = 3  # the ask line shows from the third successful save on
+ASK_COUNT_MAX = 1000  # the count stops here: past ASK_FROM only "shown or not" matters
+
+
 @dataclasses.dataclass
 class Prefs:
     country: str = ""  # "" = follow the UI language
@@ -25,6 +29,10 @@ class Prefs:
     update_check_last: str = ""  # YYYY-MM-DD of the last check the server answered
     update_check_skipped: str = ""  # "Later" was pressed for this version: do not show it again
     cover_max_px: int = 1000
+    # the one-line "did this help?" after a save: how many saves wrote at least one file
+    # (only the number - no file names), and whether the line was turned off for good
+    ask_count: int = 0
+    ask_off: bool = False
     # "original": the artist name as the source credits it; "latin": a Latin-script
     # name when MusicBrainz clearly provides one (IDs are written either way)
     artist_name_preference: str = "original"
@@ -57,12 +65,16 @@ def load() -> Prefs:
         update_check_last=typed("update_check_last", str).strip()[:10],
         update_check_skipped=typed("update_check_skipped", str).strip()[:32],
         cover_max_px=typed("cover_max_px", int),
+        ask_count=typed("ask_count", int),
+        ask_off=typed("ask_off", bool),
         artist_name_preference=typed("artist_name_preference", str).strip().lower(),
     )
     if p.artist_name_preference not in ("original", "latin"):
         p.artist_name_preference = default.artist_name_preference
     if p.country not in COUNTRIES:
         p.country = ""
+    if not 0 <= p.ask_count <= ASK_COUNT_MAX:
+        p.ask_count = ASK_COUNT_MAX if p.ask_count > ASK_COUNT_MAX else 0
     if not 200 <= p.cover_max_px <= 4000:
         p.cover_max_px = default.cover_max_px
     return p
