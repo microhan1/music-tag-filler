@@ -78,6 +78,7 @@ def test_every_check_box_in_the_window_uses_the_tick(app):
     from tkinter import ttk
 
     boxes = [w for w in (app.chk_update, app.chk_only_missing_cover, app.chk_only_missing_cover_list,
+                         app.chk_cover_only, app.chk_cover_only_list,
                          app.chk_rename, app.chk_alert, app.chk_lyrics)]
     style = ttk.Style(app.root)
     for w in boxes:

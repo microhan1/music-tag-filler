@@ -38,11 +38,16 @@ With several files, each one is searched and the first candidate scoring 90 or m
 
 **Search only files without a cover**: tick this box under the cover buttons, then add files or a folder, and songs that already have a cover (album art) stay out of the list and are not searched. Subfolders are filtered the same way, and a song with title and artist filled in is still listed if it has no cover. The status line says how many songs were skipped. If they all belong to one album, **Use this cover for all** and then **Save all** fill in just the covers. The box is off at first and stays ticked the next time you open the app.
 
+**Add the cover only**: with the box just below it ticked, applying a candidate changes only the cover (album art). Title, artist, album and the other text fields stay as they are, no identifiers or lyrics are added, and files are not renamed; **Also rename file on save** and **Also fill lyrics** are greyed out meanwhile. Fields you edit by hand are still saved. You can also tick it after a search: text that came from a candidate goes back to what the file holds, and unticking before you save fills it in again. Automatic picks do not replace a cover the file already has. The box is off at first and stays ticked the next time you open the app.
+
+When a file holds several artists or genres, the window shows the first one. Saving keeps all the values of any field you did not change; a field you did change holds just the new value.
+
 ```bash
 python main.py song.mp3                      # lists numbered candidates and asks
 python main.py music_folder --auto --rename  # saves without asking at match >= 90, renames too
 python main.py music_folder --auto --lyrics  # also add lyrics to files without them
 python main.py music_folder --auto --only-missing-cover  # searches only files without a cover; prints how many were skipped
+python main.py music_folder --auto --cover-only  # adds only the cover to files without one (not with --rename or --lyrics)
 python main.py song.mp3 --undo               # restores the original tags from the backup
 ```
 

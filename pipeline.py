@@ -10,7 +10,7 @@ import concurrent.futures
 import dataclasses
 import os
 import threading
-from typing import Callable
+from typing import Callable, Collection
 
 import match
 import net
@@ -274,10 +274,13 @@ def find_lyrics(new_tags: tags.Tags, length: float, *, cancel: threading.Event |
 
 
 def save_file(path: str, new_tags: tags.Tags, cover: bytes | None, prefs: Prefs, *, rename: bool | None = None,
-              ids: tags.Ids | None = None, lyrics: str | None = None) -> SaveResult:
+              ids: tags.Ids | None = None, lyrics: str | None = None,
+              only_fields: Collection[str] | None = None) -> SaveResult:
     """Backup, write tags (+ cover, identity tags and lyrics if given), optionally rename.
     Raises tags.FileLocked or tags.BrokenBackup before anything is written; a failed
-    rename after the write is reported in the result, not raised."""
+    rename after the write is reported in the result, not raised.
+    only_fields is the 「cover only」 save: the cover and just these text fields (edited by hand)
+    are written, nothing else in the file changes; ids, lyrics and rename are not used."""
     if not os.access(path, os.W_OK):
         raise tags.FileLocked(path)
     backup = tags.make_backup(path)
@@ -289,6 +292,10 @@ def save_file(path: str, new_tags: tags.Tags, cover: bytes | None, prefs: Prefs,
             prepared, mime = tags.prepare_cover(cover, prefs.cover_max_px)
         except Exception:
             cover_failed = True
+    if only_fields is not None:
+        if prepared is not None or only_fields:
+            tags.write_cover(path, prepared, mime, new_tags, only_fields)
+        return SaveResult(path, backup, cover_failed)
     tags.write_file(path, new_tags, prepared, mime, ids, lyrics=lyrics)
     result = SaveResult(path, backup, cover_failed)
     do_rename = prefs.rename if rename is None else rename

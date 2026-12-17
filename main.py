@@ -2,6 +2,7 @@
 
     python main.py                                   -> GUI
     python main.py song.mp3 [--auto] [--country KR] [--rename]
+    python main.py song.mp3 --auto --cover-only      -> put the cover in, leave the rest as it is
     python main.py song.mp3 --undo                   -> restore from <song>.tagbak.json
 """
 from __future__ import annotations
@@ -55,6 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--undo", action="store_true", help=t("cli_undo"))
     p.add_argument("--no-recurse", action="store_true", help=t("cli_no_recurse"))
     p.add_argument("--only-missing-cover", action="store_true", help=t("cli_only_missing_cover"))
+    p.add_argument("--cover-only", action="store_true", help=t("cli_cover_only"))
     p.add_argument("--lang", choices=i18n.LANGS, help=t("cli_lang"))
     p.add_argument("--gui", action="store_true", help=t("cli_gui"))
     return p
@@ -221,17 +223,24 @@ def run_cli(args: argparse.Namespace) -> int:
             continue
         # a hand-picked candidate replaces the fields; --auto only fills gaps unless --overwrite
         overwrite = args.overwrite or not args.auto
-        new_tags = pipeline.apply_candidate(info.tags, chosen, overwrite, prefs.artist_name_preference == "latin")
-        ids = pipeline.ids_from_candidate(chosen)
+        if args.cover_only:
+            new_tags, ids = info.tags, tags.Ids()
+        else:
+            new_tags = pipeline.apply_candidate(info.tags, chosen, overwrite, prefs.artist_name_preference == "latin")
+            ids = pipeline.ids_from_candidate(chosen)
         # --auto keeps a cover the file already has, so no cover is fetched for it
         want_cover = overwrite or info.cover is None
         cover = pipeline.fetch_cover(chosen, country, on_wait=_on_wait) if want_cover else None
         lyrics = _lyrics_for(info, new_tags) if args.lyrics else None
+        if args.cover_only and want_cover and cover is None:
+            print(t("msg_cover_only_failed"))
+            continue
         if new_tags == info.tags and cover is None and ids.merged_over(info.ids) == info.ids and lyrics is None:
             print(t("msg_nothing_to_save"))
             continue
         try:
-            res = pipeline.save_file(path, new_tags, cover, prefs, ids=ids, lyrics=lyrics)
+            res = pipeline.save_file(path, new_tags, cover, prefs, ids=ids, lyrics=lyrics,
+                                     only_fields=() if args.cover_only else None)
         except tags.FileLocked:
             print(t("err_readonly") + f": {name}", file=sys.stderr)
             failures += 1
@@ -250,7 +259,7 @@ def run_cli(args: argparse.Namespace) -> int:
             print(t("msg_not_renamed") + f": {name}", file=sys.stderr)
         print(t("msg_backup_note", file=os.path.basename(res.backup)))
         if res.cover_failed or (want_cover and chosen.cover_url and cover is None):
-            print(t("msg_cover_failed"))
+            print(t("msg_cover_only_failed" if args.cover_only else "msg_cover_failed"))
         saved += 1
     print(t("msg_saved", count=saved))
     if args.only_missing_cover:  # repeated at the end: the first line has scrolled away in a long run
@@ -268,7 +277,10 @@ def main(argv: list[str] | None = None) -> int:
             except Exception:
                 pass
     i18n.init(_preselect_lang(argv))
-    args = build_parser().parse_args(argv)
+    parser = build_parser()
+    args = parser.parse_args(argv)
+    if args.cover_only and (args.rename or args.lyrics):
+        parser.error(t("cli_cover_only_conflict"))
     if args.lang:
         i18n.set_lang(args.lang, persist=False)
     # A windowed exe has no console, so dropping files on it opens the GUI

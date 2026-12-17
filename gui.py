@@ -325,6 +325,9 @@ class FileState:
     # job named here may store its cover; the box shows 「Loading cover…」 while it is set.
     cover_wait: object | None = None
     pending_ids: tags.Ids | None = None  # identity tags of the applied candidate, written on save
+    typed: set[str] = dataclasses.field(default_factory=set)  # fields edited by hand since the last read or save
+    # what 「cover only」 took back when it was turned on: (the pick, its text, its IDs); see _set_text_aside
+    set_aside: tuple[Candidate | None, dict[str, str], tags.Ids] | None = None
     has_lyrics: bool = False  # the file itself carries real lyrics (the text is read when shown)
     lyrics_lines: int = 0
     lyrics_note: str = ""  # the tag holds only a marker such as "[COWON S9]": treated as empty
@@ -381,6 +384,7 @@ class FileState:
         info.lyrics = ""
         self.info = info
         self.values = info.tags.as_dict()
+        self.typed, self.set_aside = set(), None
 
     def may_have_cover(self) -> bool:
         """Worth reading for the cover box: a new cover, a cover in the file, or a file the
@@ -470,6 +474,11 @@ class App:
         self.var_save_alert = tk.BooleanVar(value=self.prefs.save_alert)
         self.var_lyrics = tk.BooleanVar(value=self.prefs.lyrics)
         self.var_only_missing_cover = tk.BooleanVar(value=self.prefs.only_missing_cover)
+        self.var_cover_only = tk.BooleanVar(value=self.prefs.cover_only)
+        # what worker threads read; changed only under _apply_lock, so a pick is applied entirely
+        # before or entirely after the option is switched while a list is being searched
+        self._cover_only = self.prefs.cover_only
+        self._apply_lock = threading.Lock()
         self.var_update_check = tk.BooleanVar(value=self.prefs.update_check)
         self._update_info: update_check.UpdateInfo | None = None
         self._feedback_win: tk.Toplevel | None = None  # the address to copy when no browser opened
@@ -713,6 +722,17 @@ class App:
         self.tips_only_missing_cover = [Tooltip(w, lambda: t("tip_only_missing_cover"), self.font_small, p)
                                         for w in (self.chk_only_missing_cover, self.chk_only_missing_cover_list)]
 
+        # 「표지만 넣기」 sits under it in both places, for the same reason
+        self.chk_cover_only = self._reg(
+            ttk.Checkbutton(cov, variable=self.var_cover_only, command=self._on_cover_only_toggle), "opt_cover_only")
+        self.chk_cover_only.pack(anchor="w", pady=(p(2), 0))
+        self.chk_cover_only_list = self._reg(
+            ttk.Checkbutton(self.frm_files, variable=self.var_cover_only, command=self._on_cover_only_toggle),
+            "opt_cover_only")
+        self.chk_cover_only_list.grid(row=4, column=0, columnspan=2, sticky="w", pady=(p(2), 0))
+        self.tips_cover_only = [Tooltip(w, lambda: t("tip_cover_only"), self.font_small, p)
+                                for w in (self.chk_cover_only, self.chk_cover_only_list)]
+
         # fields
         fields = ttk.Frame(top)
         fields.grid(row=0, column=2, sticky="nsew")
@@ -806,6 +826,7 @@ class App:
         # "!" next to the option: what lyrics are fetched from, when they are not added, copyright
         self.btn_lyrics_notice = ttk.Button(opts, text="!", width=2, style="Notice.TButton", command=self.show_lyrics_notice)
         self.btn_lyrics_notice.pack(side="left", padx=(p(4), 0))
+        self._grey_unused_options()
         # progress and status get a row of their own so long messages are not cut off
         self.progress = ttk.Progressbar(bar, mode="determinate", length=p(220))
         self.progress.grid(row=1, column=0, columnspan=2, sticky="w", pady=(p(10), 0))
@@ -855,7 +876,7 @@ class App:
             self.tree.heading(col, text=t(key))
         self._fit_drop_hint()
         self.tip_feedback.refresh()
-        for tip in self.tips_only_missing_cover:
+        for tip in (*self.tips_only_missing_cover, *self.tips_cover_only):
             tip.refresh()
         if self._cover_state == "loading":
             self.lbl_cover.configure(text=t("cover_loading"))
@@ -936,6 +957,8 @@ class App:
         self.cmb_country.configure(state="disabled" if busy else "readonly")
         self.btn_cancel.configure(state="normal" if busy else "disabled")
         if not busy:
+            for w in (self.chk_cover_only, self.chk_cover_only_list):  # locked while saving (see _run)
+                w.state(["!disabled"])
             self.progress.configure(value=0)
             self._apply_offline_state()
 
@@ -964,6 +987,9 @@ class App:
             return
         self.cancel_event.clear()
         self._set_busy(True)
+        if target in (self._save_job, self._undo_job):  # what is being written must not change under the worker
+            for w in (self.chk_cover_only, self.chk_cover_only_list):
+                w.state(["disabled"])
         self.worker = threading.Thread(target=self._guarded, args=(target, *args), daemon=False)
         self.worker.start()
 
@@ -1102,11 +1128,14 @@ class App:
             self.root.after_idle(self._fit_top_pane)
         elif not show and self.btn_cover_all.winfo_manager():
             self.btn_cover_all.pack_forget()
-        # one 「표지 없는 파일만 검색」 box on screen: in the file list column once it shows (see _build)
+        # one 「표지 없는 파일만 검색」 and one 「표지만 넣기」 box on screen: in the file list column once it
+        # shows (see _build)
         if show and self.chk_only_missing_cover.winfo_manager():
             self.chk_only_missing_cover.pack_forget()
+            self.chk_cover_only.pack_forget()
         elif not show and not self.chk_only_missing_cover.winfo_manager():
             self.chk_only_missing_cover.pack(anchor="w", pady=(self.px(4), 0), after=self.btn_cover)
+            self.chk_cover_only.pack(anchor="w", pady=(self.px(2), 0), after=self.chk_only_missing_cover)
         # Update rows in place: deleting and re-inserting every row on each refresh
         # made the list jump and flicker whenever a file was clicked or a field edited.
         lst = self.lst_files
@@ -1211,15 +1240,8 @@ class App:
     # ------------------------------------------------------------ showing a file
     def _show_file(self, s: FileState | None) -> None:
         self.current = s
-        self._loading_entries = True
-        try:
-            for f in tags.FIELDS:
-                self.var_fields[f].set(s.values.get(f, "") if s else "")
-            self.var_query.set(s.query if s else "")
-        finally:
-            self._loading_entries = False
-        self._update_file_info()
-        self._paint_fields()
+        self._show_values()
+        self.var_query.set(s.query if s else "")
         self._render_cover(s)
         self._fill_tree(s.candidates if s else [])
         self._set_loading(bool(s and s.searching))
@@ -1228,6 +1250,18 @@ class App:
         elif s and s.result and not s.candidates:
             self._set_status("msg_no_results")
         self._refresh_list()
+
+    def _show_values(self) -> None:
+        """The text fields and the lines under them, from the current file."""
+        s = self.current
+        self._loading_entries = True
+        try:
+            for f in tags.FIELDS:
+                self.var_fields[f].set(s.values.get(f, "") if s else "")
+        finally:
+            self._loading_entries = False
+        self._update_file_info()
+        self._paint_fields()
 
     def _update_file_info(self) -> None:
         s = self.current
@@ -1276,7 +1310,7 @@ class App:
                 text = t("lyrics_no_lyrics")
             elif status == search_lyrics.NEED_TAGS and not (title and artist):
                 text = none + " \u00b7 " + t("lyrics_need_tags")
-            elif not self.var_lyrics.get():
+            elif not self._lyrics_on():
                 text = none
             elif search_lyrics.is_instrumental_title(title):
                 text = t("lyrics_instrumental")
@@ -1295,6 +1329,7 @@ class App:
         if self._loading_entries or self.current is None:
             return
         self.current.values[field] = self.var_fields[field].get()
+        self.current.typed.add(field)
         if self.current.auto:
             self.current.confirmed = True
         self.current.saved = False
@@ -1724,12 +1759,19 @@ class App:
 
     # ------------------------------------------------------------ apply / save / undo
     def _apply_values(self, s: FileState, cand: Candidate, overwrite: bool = True) -> None:
+        """Any thread: the text and IDs of a pick. With 「cover only」 on neither is taken."""
         latin = self.prefs.artist_name_preference == "latin"
-        s.values = pipeline.apply_candidate(s.current_tags(), cand, overwrite, latin).as_dict()
-        # IDs are written for automatic picks too: an ID is an empty field being filled.
-        # Editing the artist text by hand afterwards keeps them (text is display, ID is identity).
-        s.pending_ids = pipeline.ids_from_candidate(cand)
-        s.saved = False
+        with self._apply_lock:
+            s.saved = False
+            if self._cover_only:
+                return
+            before = s.values
+            s.values = pipeline.apply_candidate(s.current_tags(), cand, overwrite, latin).as_dict()
+            s.typed = {f for f in s.typed if s.values.get(f, "") == before.get(f, "")}
+            # IDs are written for automatic picks too: an ID is an empty field being filled.
+            # Editing the artist text by hand afterwards keeps them (text is display, ID is identity).
+            s.pending_ids = pipeline.ids_from_candidate(cand)
+            s.set_aside = None
         if s.lyrics_status != search_lyrics.FOUND:
             s.lyrics_status = ""
 
@@ -1752,6 +1794,8 @@ class App:
         self._show_file(s)
         if wants_cover and not self._covers_poll:  # one waiting loop is enough
             self._start_wanted_covers()
+        if not wants_cover and self._cover_only:
+            self._set_status("msg_cover_only_failed")
 
     def _start_wanted_covers(self) -> None:
         """Tk thread: fetch the waiting covers now, or once the running job is over."""
@@ -1788,7 +1832,7 @@ class App:
             if data:
                 s.cover_key, s.cover_changed = self.covers.put(data), True
             else:
-                self._ui(self._set_status, "msg_cover_failed")
+                self._ui(self._set_status, "msg_cover_only_failed" if self._cover_only else "msg_cover_failed")
         finally:
             self._end_cover_wait(s, cand)  # redraws the box from what is stored now, if s is on screen
 
@@ -1797,26 +1841,29 @@ class App:
         if s is None or s.info is None:
             self._set_status("msg_no_files")
             return
-        want = bool(self.var_lyrics.get())
+        want = self._lyrics_on()
         if not s.dirty() and not (want and s.lyrics_wanted()):
             self._set_status("msg_nothing_to_save")
             return
-        self._run(self._save_job, [s], want, bool(self.var_rename.get()))
+        self._run(self._save_job, [s], want, bool(self.var_rename.get()), self._cover_only)
 
     def save_all(self) -> None:
-        want = bool(self.var_lyrics.get())
+        want = self._lyrics_on()
         todo = [s for s in self.files if s.info is not None
                 and ((s.dirty() and not s.saved) or (want and s.lyrics_wanted()))]
         if not todo:
             self._set_status("msg_nothing_to_save")
             return
-        self._run(self._save_job, todo, want, bool(self.var_rename.get()))
+        self._run(self._save_job, todo, want, bool(self.var_rename.get()), self._cover_only)
 
-    def _write_state(self, s: FileState, lyrics: str | None, rename: bool) -> tuple[str, pipeline.SaveResult | None]:
-        """Save one file's pending changes (and lyrics). ('ok' | 'locked' | 'broken' | 'error', result)."""
+    def _write_state(self, s: FileState, lyrics: str | None, rename: bool,
+                     cover_only: bool = False) -> tuple[str, pipeline.SaveResult | None]:
+        """Save one file's pending changes (and lyrics). ('ok' | 'locked' | 'broken' | 'error', result).
+        cover_only writes the cover and the fields edited by hand, and nothing else."""
         try:
             res = pipeline.save_file(s.path, s.current_tags(), s.load_cover() if s.cover_changed else None,
-                                     self.prefs, rename=rename, ids=s.pending_ids, lyrics=lyrics)
+                                     self.prefs, rename=rename, ids=s.pending_ids, lyrics=lyrics,
+                                     only_fields=s.changed_fields() if cover_only else None)
         except tags.BrokenBackup:
             return "broken", None
         except tags.FileLocked:
@@ -1834,7 +1881,8 @@ class App:
             s.error = "err_open_failed"
         return "ok", res
 
-    def _save_job(self, states: list[FileState], want_lyrics: bool = False, rename: bool = False) -> None:
+    def _save_job(self, states: list[FileState], want_lyrics: bool = False, rename: bool = False,
+                  cover_only: bool = False) -> None:
         """Worker thread: never reads Tk variables (the options come in as arguments)."""
         written: set[int] = set()
         failed: list[str] = []
@@ -1891,7 +1939,7 @@ class App:
             if text is None and not s.dirty():
                 continue  # only lyrics were wanted and none came: the file is not touched
             self._ui(self._set_status, "status_saving", index=idx, total=total, name=s.name())
-            kind, res = self._write_state(s, text, rename)
+            kind, res = self._write_state(s, text, rename, cover_only)
             if record(s, kind, res) and text is not None:
                 lyrics_added += 1
             elif text is not None:
@@ -1952,7 +2000,7 @@ class App:
         if not_renamed:
             lines.append(t("msg_not_renamed") + ": " + ", ".join(not_renamed))
         if cover_failed:
-            lines.append(t("msg_cover_failed"))
+            lines.append(t("msg_cover_only_failed" if self._cover_only else "msg_cover_failed"))
         if saved and last_backup:
             lines.append(t("msg_backup_note", file=last_backup))
         self._set_status_text(" \u00b7 ".join(lines))
@@ -2006,6 +2054,7 @@ class App:
         self.prefs.save_alert = bool(self.var_save_alert.get())
         self.prefs.lyrics = bool(self.var_lyrics.get())
         self.prefs.only_missing_cover = bool(self.var_only_missing_cover.get())
+        self.prefs.cover_only = bool(self.var_cover_only.get())
         self.prefs.update_check = bool(self.var_update_check.get())
         self.prefs.country = self.var_country.get()
         prefs_mod.save(self.prefs)
@@ -2199,6 +2248,59 @@ class App:
         entry.focus_set()
         win.bind("<Escape>", lambda _e: win.destroy())
         self._feedback_win = win
+
+    def _lyrics_on(self) -> bool:
+        """Lyrics are looked up on save: never with 「cover only」, whatever the lyrics box says."""
+        return bool(self.var_lyrics.get()) and not self._cover_only
+
+    def _grey_unused_options(self) -> None:
+        """「cover only」 neither renames files nor adds lyrics: those boxes go grey and keep their tick."""
+        for w in (self.chk_rename, self.chk_lyrics):
+            w.state(["disabled" if self._cover_only else "!disabled"])
+
+    def _on_cover_only_toggle(self) -> None:
+        """The screen always shows what a save would write. Turned on after a search: text and IDs that
+        came from a pick go back to the file's own, what was typed by hand stays, the cover stays.
+        Turned off again: they come back, so a slip of the mouse loses nothing. Files picked while
+        it was on keep their own text until a row is applied again."""
+        on = bool(self.var_cover_only.get())
+        with self._apply_lock:
+            self._cover_only = on
+            count = sum([(self._set_text_aside if on else self._bring_text_back)(s) for s in self.files])
+        self._save_prefs()
+        self._grey_unused_options()
+        self._show_values()
+        self._refresh_list()
+        if count:
+            self._set_status("msg_text_set_aside" if on else "msg_text_back", count=count)
+
+    @staticmethod
+    def _set_text_aside(s: FileState) -> bool:
+        if s.info is None or s.pending_ids is None:  # nothing from a pick is waiting to be saved
+            return False
+        text = {f: s.values.get(f, "") for f in s.changed_fields() - s.typed}
+        s.set_aside = (s.selected, text, s.pending_ids)
+        changed = bool(text) or s.ids_changed()
+        for f in text:
+            s.values[f] = s.original(f)
+        s.pending_ids = None
+        if s.lyrics_status != search_lyrics.FOUND:
+            s.lyrics_status = ""
+        return changed
+
+    @staticmethod
+    def _bring_text_back(s: FileState) -> bool:
+        aside, s.set_aside = s.set_aside, None
+        if aside is None or aside[0] is not s.selected:  # another row was picked meanwhile
+            return False
+        _pick, text, ids = aside
+        for f, value in text.items():
+            if f not in s.typed:
+                s.values[f] = value
+        s.pending_ids, s.saved = ids, False
+        if s.lyrics_status != search_lyrics.FOUND:
+            s.lyrics_status = ""
+        return bool(text) or s.ids_changed()
 
     def _on_lyrics_toggle(self) -> None:
         first_time = self.var_lyrics.get() and not self.prefs.lyrics_notice_seen

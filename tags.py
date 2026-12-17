@@ -19,10 +19,11 @@ import re
 import struct
 import time
 import zlib
+from typing import Collection
 
 import mutagen
 from mutagen.flac import FLAC, Picture
-from mutagen.id3 import APIC, ID3, TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, TSO2, TSOP, TXXX, UFID, USLT, ID3NoHeaderError
+from mutagen.id3 import APIC, ID3, TALB, TCON, TDRC, TIT2, TPE1, TPE2, TRCK, TSO2, TSOP, TXXX, TYER, UFID, USLT, ID3NoHeaderError
 from mutagen.mp3 import MP3
 from mutagen.mp4 import MP4, MP4Cover, MP4FreeForm
 from mutagen.ogg import OggPage
@@ -485,23 +486,51 @@ def _read_mp4(mp4) -> tuple[Tags, bytes | None, str]:
     return tags, None, ""
 
 
+def _read_tags(fmt: str, tg) -> Tags:
+    """The seven fields as the window shows them: the first value of each."""
+    return (_read_id3 if fmt == "MP3" else _read_mp4 if fmt == "M4A" else _read_vorbis)(tg)[0]
+
+
+def _read_values(fmt: str, tg) -> dict[str, list[str]]:
+    """Every value of the seven fields, for undo."""
+    first = _read_tags(fmt, tg).as_dict()
+    out = {}
+    for field, shown in first.items():
+        stored: list = []
+        if tg is not None and shown:
+            if fmt == "MP3":
+                stored = list(getattr(tg.get(_ID3_TEXT[field].__name__), "text", None) or [])
+            elif fmt != "M4A":
+                stored = list(tg.get(_VORBIS_TEXT[field]) or [])
+            elif field != "track":  # trkn holds number pairs; the shown text has both
+                stored = list(tg.get(_MP4_TEXT[field]) or [])
+        out[field] = [str(v) for v in stored] or ([shown] if shown else [])
+    return out
+
+
 # ------------------------------------------------------------------ writing
 def write_file(path: str, tags: Tags, cover: bytes | None = None, cover_mime: str = "image/jpeg",
                ids: Ids | None = None, replace_ids: bool = False, lyrics: str | None = None) -> None:
-    """Write the seven text fields; replace the cover when `cover` is given.
-    Empty text fields are removed from the file. `ids` adds the identity tags
+    """Write the text fields that differ from the file; replace the cover when `cover` is given.
+    `tags` holds one value a field, the first one in the file. A field that still says the same is
+    not touched, so a second artist or genre behind it stays (LESSONS A32). A changed field gets the
+    new value alone; an emptied one is removed from the file. `ids` adds the identity tags
     (kept as they are when None); replace_ids makes the file hold exactly `ids`.
     `lyrics`: None keeps the file's lyrics, "" removes them, text replaces them."""
+    _write_values(path, tags, None, cover, cover_mime, ids, replace_ids, lyrics)
+
+
+def _write_values(path: str, tags: Tags, values: dict[str, list[str]] | None, cover: bytes | None, cover_mime: str,
+                  ids: Ids | None, replace_ids: bool, lyrics: str | None) -> None:
+    """write_file; undo gives `values` too, every value of these fields, written whether or not they differ."""
     fmt, audio = _open(path)
+    current = _read_tags(fmt, audio.tags)
+    texts = {f: [getattr(tags, f)] if getattr(tags, f) else [] for f in FIELDS
+             if getattr(tags, f) != getattr(current, f)}
+    texts.update(values or {})
+    write = {"MP3": _write_id3, "FLAC": _write_flac, "M4A": _write_mp4}.get(fmt, _write_ogg)
     try:
-        if fmt == "MP3":
-            _write_id3(audio, tags, cover, cover_mime, ids, replace_ids, lyrics)
-        elif fmt == "FLAC":
-            _write_flac(audio, tags, cover, cover_mime, ids, replace_ids, lyrics)
-        elif fmt == "M4A":
-            _write_mp4(audio, tags, cover, cover_mime, ids, replace_ids, lyrics)
-        else:
-            _write_ogg(audio, tags, cover, cover_mime, ids, replace_ids, lyrics)
+        write(audio, texts, cover, cover_mime, ids, replace_ids, lyrics)
     except PermissionError as exc:
         raise FileLocked(path) from exc
     except OSError as exc:
@@ -512,41 +541,145 @@ def write_file(path: str, tags: Tags, cover: bytes | None = None, cover_mime: st
         raise FileLocked(f"{path}: {exc}") from exc
 
 
-def _write_id3(mp3: MP3, tags: Tags, cover: bytes | None, mime: str, ids: Ids | None = None,
+def write_cover(path: str, cover: bytes | None, cover_mime: str = "image/jpeg", tags: Tags | None = None,
+                fields: Collection[str] = ()) -> None:
+    """「Cover only」 save: replace the front cover and leave everything else in the file alone.
+
+    write_file turns an mp3 into ID3v2.3, which drops v2.4-only frames, and replaces every picture,
+    whatever its kind (LESSONS A31).
+    Here only the text fields named in `fields` (the ones edited by hand) are set, from `tags`.
+    Pictures of another kind (back, booklet, artist) stay; an mp3 keeps its ID3 version and ID3v1."""
+    fmt, audio = _open(path)
+    values = {f: [getattr(tags, f)] if getattr(tags, f) else [] for f in fields} if tags is not None else {}
+    try:
+        if fmt == "MP3":
+            _write_cover_id3(path, cover, cover_mime, values)
+            return
+        if audio.tags is None:
+            audio.add_tags()
+        if fmt == "M4A":
+            _write_cover_mp4(audio.tags, cover, cover_mime, values)
+        else:
+            _vorbis_set(audio.tags, values)
+            if cover is not None and fmt == "FLAC":
+                others = [p for p in audio.pictures if p.type not in _FRONT_TYPES]
+                audio.clear_pictures()
+                for pic in (_picture(cover, cover_mime), *others):
+                    audio.add_picture(pic)
+            elif cover is not None:
+                others = [b for b in audio.tags.get("metadata_block_picture") or [] if not _is_front_b64(b)]
+                front = base64.b64encode(_picture(cover, cover_mime).write()).decode("ascii")
+                audio.tags["metadata_block_picture"] = [front, *others]
+        audio.save()
+    except OSError as exc:  # PermissionError included
+        if _is_permission_error(exc) or getattr(exc, "winerror", None) in (5, 32, 33) or exc.errno == 30:
+            raise FileLocked(path) from exc
+        raise
+    except mutagen.MutagenError as exc:
+        raise FileLocked(f"{path}: {exc}") from exc
+
+
+_FRONT_TYPES = (0, 3)  # 3 = front cover; 0 = "other", what many rippers give their only cover
+_ID3_TEXT = {"title": TIT2, "artist": TPE1, "album": TALB, "album_artist": TPE2, "year": TDRC, "track": TRCK,
+             "genre": TCON}
+_VORBIS_TEXT = {"title": "title", "artist": "artist", "album": "album", "album_artist": "albumartist",
+                "year": "date", "track": "tracknumber", "genre": "genre"}
+_MP4_TEXT = {"title": "\xa9nam", "artist": "\xa9ART", "album": "\xa9alb", "album_artist": "aART",
+             "year": "\xa9day", "genre": "\xa9gen"}
+
+
+def _is_front_b64(text: str) -> bool:
+    try:
+        return Picture(base64.b64decode(text)).type in _FRONT_TYPES
+    except Exception:
+        return False  # not a picture we can judge: leave it
+
+
+def _write_cover_id3(path: str, cover: bytes | None, mime: str, values: dict[str, list[str]]) -> None:
+    with open(path, "rb") as f:
+        f.seek(0, 2)
+        f.seek(-min(128, f.tell()), 2)
+        v1 = f.read()
+    try:
+        id3 = ID3(path, translate=False)  # the frames as they are in the file, not turned into v2.4
+        version = id3.version[:2]
+    except ID3NoHeaderError:
+        id3, version = ID3(), None
+    if version not in ((2, 3), (2, 4)):  # no tag yet, ID3v2.2 or ID3v1 only: v2.3, like every other save
+        id3.update_to_v23()
+        version = (2, 3)
+    for field, texts in values.items():
+        cls = TYER if field == "year" and version == (2, 3) else _ID3_TEXT[field]
+        if field == "year":
+            for key in ("TDRC", "TYER", "TDAT", "TIME"):
+                id3.delall(key)
+            texts = [v[:4] for v in texts] if cls is TYER else texts
+        id3.delall(cls.__name__)
+        if texts:
+            id3.add(cls(encoding=3, text=texts))
+    if cover is not None:
+        others = [f for f in id3.getall("APIC") if f.type not in _FRONT_TYPES]
+        id3.delall("APIC")
+        desc = "Cover"
+        while any(f.desc == desc for f in others):  # two pictures with one description cannot both stay
+            desc += " "
+        for frame in (APIC(encoding=0, mime=mime, type=3, desc=desc, data=cover), *others):
+            id3.add(frame)
+    # v23_sep=None keeps several values apart the way they were stored instead of joining them with "/"
+    id3.save(path, v2_version=version[1], v23_sep=None, v1=1)
+    if v1[:3] == b"TAG" and not values:  # mutagen rewrote it as Latin-1 ("???" for Korean): put it back
+        with open(path, "r+b") as f:
+            f.seek(-128, 2)
+            f.write(v1)
+
+
+def _write_cover_mp4(tg, cover: bytes | None, mime: str, values: dict[str, list[str]]) -> None:
+    _mp4_set(tg, values)
+    if cover is not None:
+        fmt = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
+        # no kinds in m4a: the first picture is the cover
+        tg["covr"] = [MP4Cover(cover, imageformat=fmt), *list(tg.get("covr") or [])[1:]]
+
+
+def _write_id3(mp3: MP3, values: dict[str, list[str]], cover: bytes | None, mime: str, ids: Ids | None = None,
                replace_ids: bool = False, lyrics: str | None = None) -> None:
     if mp3.tags is None:
         mp3.add_tags()
     id3: ID3 = mp3.tags
     final_ids = _final_ids("MP3", id3, ids, replace_ids)
-    frames = {
-        "TIT2": (TIT2, tags.title), "TPE1": (TPE1, tags.artist), "TALB": (TALB, tags.album),
-        "TPE2": (TPE2, tags.album_artist), "TDRC": (TDRC, tags.year), "TRCK": (TRCK, tags.track),
-        "TCON": (TCON, tags.genre),
-    }
-    for key, (cls, value) in frames.items():
-        id3.delall(key)
-        if value:
-            id3.add(cls(encoding=3, text=[value]))
-    id3.delall("TYER")  # TDRC becomes TYER when converting to v2.3
+    for field, texts in values.items():
+        cls = _ID3_TEXT[field]
+        id3.delall(cls.__name__)
+        if field == "year":
+            id3.delall("TYER")  # TDRC becomes TYER when converting to v2.3
+        if texts:
+            id3.add(cls(encoding=3, text=texts))
     if cover is not None:
         id3.delall("APIC")
         id3.add(APIC(encoding=0, mime=mime, type=3, desc="Cover", data=cover))
     _set_lyrics("MP3", id3, lyrics)
     id3.update_to_v23()
     _set_ids_id3(id3, final_ids)
-    mp3.save(v2_version=3, v1=1)
+    mp3.save(v2_version=3, v23_sep=None, v1=1)  # None: several values stay apart, not joined with "/"
 
 
-def _vorbis_set(vc, tags: Tags) -> None:
-    mapping = {
-        "title": tags.title, "artist": tags.artist, "album": tags.album, "albumartist": tags.album_artist,
-        "date": tags.year, "tracknumber": tags.track, "genre": tags.genre,
-    }
-    for key, value in mapping.items():
+def _vorbis_set(vc, values: dict[str, list[str]]) -> None:
+    for field, texts in values.items():
+        key = _VORBIS_TEXT[field]
         if key in vc:
             del vc[key]
-        if value:
-            vc[key] = [value]
+        if texts:
+            vc[key] = texts
+
+
+def _mp4_set(tg, values: dict[str, list[str]]) -> None:
+    for field, texts in values.items():
+        key = "trkn" if field == "track" else _MP4_TEXT[field]
+        if key in tg:
+            del tg[key]
+        stored = [p for p in map(parse_track, texts) if p[0]] if field == "track" else texts
+        if stored:
+            tg[key] = stored
 
 
 def _picture(cover: bytes, mime: str) -> Picture:
@@ -566,11 +699,11 @@ def _picture(cover: bytes, mime: str) -> Picture:
     return pic
 
 
-def _write_flac(flac: FLAC, tags: Tags, cover: bytes | None, mime: str, ids: Ids | None = None,
+def _write_flac(flac: FLAC, values: dict[str, list[str]], cover: bytes | None, mime: str, ids: Ids | None = None,
                 replace_ids: bool = False, lyrics: str | None = None) -> None:
     if flac.tags is None:
         flac.add_tags()
-    _vorbis_set(flac.tags, tags)
+    _vorbis_set(flac.tags, values)
     _set_lyrics("FLAC", flac.tags, lyrics)
     if ids is not None:
         _set_ids_vorbis(flac.tags, _final_ids("FLAC", flac.tags, ids, replace_ids))
@@ -580,11 +713,11 @@ def _write_flac(flac: FLAC, tags: Tags, cover: bytes | None, mime: str, ids: Ids
     flac.save()
 
 
-def _write_ogg(ogg: OggVorbis, tags: Tags, cover: bytes | None, mime: str, ids: Ids | None = None,
+def _write_ogg(ogg: OggVorbis, values: dict[str, list[str]], cover: bytes | None, mime: str, ids: Ids | None = None,
                replace_ids: bool = False, lyrics: str | None = None) -> None:
     if ogg.tags is None:
         ogg.add_tags()
-    _vorbis_set(ogg.tags, tags)
+    _vorbis_set(ogg.tags, values)
     _set_lyrics("OGG", ogg.tags, lyrics)
     if ids is not None:
         _set_ids_vorbis(ogg.tags, _final_ids("OGG", ogg.tags, ids, replace_ids))
@@ -595,27 +728,14 @@ def _write_ogg(ogg: OggVorbis, tags: Tags, cover: bytes | None, mime: str, ids: 
     ogg.save()
 
 
-def _write_mp4(mp4: MP4, tags: Tags, cover: bytes | None, mime: str, ids: Ids | None = None,
+def _write_mp4(mp4: MP4, values: dict[str, list[str]], cover: bytes | None, mime: str, ids: Ids | None = None,
                replace_ids: bool = False, lyrics: str | None = None) -> None:
     if mp4.tags is None:
         mp4.add_tags()
     _set_lyrics("M4A", mp4.tags, lyrics)
     if ids is not None:
         _set_ids_mp4(mp4.tags, _final_ids("M4A", mp4.tags, ids, replace_ids))
-    mapping = {
-        "\xa9nam": tags.title, "\xa9ART": tags.artist, "\xa9alb": tags.album, "aART": tags.album_artist,
-        "\xa9day": tags.year, "\xa9gen": tags.genre,
-    }
-    for key, value in mapping.items():
-        if key in mp4.tags:
-            del mp4.tags[key]
-        if value:
-            mp4.tags[key] = [value]
-    if "trkn" in mp4.tags:
-        del mp4.tags["trkn"]
-    n, total = parse_track(tags.track)
-    if n:
-        mp4.tags["trkn"] = [(n, total)]
+    _mp4_set(mp4.tags, values)
     if cover is not None:
         fmt = MP4Cover.FORMAT_PNG if mime == "image/png" else MP4Cover.FORMAT_JPEG
         mp4.tags["covr"] = [MP4Cover(cover, imageformat=fmt)]
@@ -721,6 +841,7 @@ def make_backup(path: str, overwrite: bool = False) -> str:
     if fmt is None:
         raise UnsupportedFile(path)
     info = read_file(path)
+    audio = _open(path)[1]
     with open(path, "rb") as f:
         raw = f.read()
     record = {
@@ -731,6 +852,7 @@ def make_backup(path: str, overwrite: bool = False) -> str:
         "size": len(raw),
         "sha256": sha256_bytes(raw),
         "tags": info.tags.as_dict(),
+        "values": _read_values(fmt, audio.tags),  # every artist, every genre; "tags" has the first of each
         "ids": info.ids.as_dict(),
         "lyrics": info.lyrics,  # restored on tag-level undo; backups without this key leave lyrics alone
         "cover": {"mime": info.cover_mime, "b64": base64.b64encode(info.cover).decode("ascii")} if info.cover else None,
@@ -798,9 +920,12 @@ def restore_backup(path: str) -> bool:
     mime = str(cover.get("mime") or "image/jpeg") if isinstance(cover, dict) else "image/jpeg"
     saved_ids = record.get("ids")
     saved_lyrics = record.get("lyrics")
-    write_file(path, Tags.from_dict(record["tags"]), data, mime,
-               Ids.from_dict(saved_ids) if isinstance(saved_ids, dict) else None, replace_ids=True,
-               lyrics=saved_lyrics if isinstance(saved_lyrics, str) else None)
+    saved = record.get("values")  # not in backups made by v0.2.12 and older
+    values = {f: [str(v) for v in saved[f]] for f in FIELDS if isinstance(saved.get(f), list)} \
+        if isinstance(saved, dict) else None
+    _write_values(path, Tags.from_dict(record["tags"]), values, data, mime,
+                  Ids.from_dict(saved_ids) if isinstance(saved_ids, dict) else None, True,
+                  saved_lyrics if isinstance(saved_lyrics, str) else None)
     if data is None:
         _remove_cover(path)
     return False
@@ -817,7 +942,7 @@ def _remove_cover(path: str) -> None:
     fmt, audio = _open(path)
     if fmt == "MP3" and audio.tags is not None:
         audio.tags.delall("APIC")
-        audio.save(v2_version=3, v1=1)
+        audio.save(v2_version=3, v23_sep=None, v1=1)
     elif fmt == "FLAC":
         audio.clear_pictures()
         audio.save()
