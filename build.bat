@@ -19,6 +19,7 @@ rem cold start); gui.launch() takes it down once the window is painted (startup.
 rem --hidden-import: requests and Pillow are imported by name at run time (startup.lazy), which
 rem PyInstaller's analysis cannot see; without these the exe lacked certifi and PIL._imagingft
 rem (LESSONS D12). tests/test_startup.py checks this list against startup.lazy() calls.
+rem --exclude-module: urllib3 picks brotli up when this PC happens to have it; the tool does not need it.
 python -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --name music-tag-filler ^
   --icon "assets\icon.ico" ^
@@ -27,6 +28,7 @@ python -m PyInstaller --noconfirm --clean --onefile --windowed ^
   --hidden-import "PIL.Image" ^
   --hidden-import "PIL.ImageDraw" ^
   --hidden-import "PIL.ImageTk" ^
+  --exclude-module "brotli" ^
   --add-data "assets\icon.ico;assets" ^
   --add-data "assets\icon.png;assets" ^
   --add-data "lang;lang" ^
